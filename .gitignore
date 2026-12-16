@@ -1,0 +1,18 @@
+# WebUI dependencies & build outputs
+webui/node_modules/
+webui/dist/
+module/webroot/
+
+# Packaged module output
+dist/
+
+# Python / uv
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+.venv/
+.pytest_cache/
+
+# OS / Editor
+.DS_Store
