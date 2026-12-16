@@ -1,0 +1,112 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - 'main'
+  pull_request:
+    branches:
+      - 'main'
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: shell
+            setup_webui: false
+            command: |
+              sh -n module/*.sh
+              shellcheck --shell=dash --exclude=SC1091 module/*.sh
+          - name: typecheck
+            setup_webui: true
+            command: pnpm --dir webui typecheck
+          - name: test
+            setup_webui: true
+            command: pnpm --dir webui test
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up pnpm
+        if: matrix.setup_webui
+        uses: pnpm/action-setup@v6
+        with:
+          version: '12'
+
+      - name: Set up Node.js
+        if: matrix.setup_webui
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: 'pnpm'
+          cache-dependency-path: 'webui/pnpm-lock.yaml'
+
+      - name: Install WebUI dependencies
+        if: matrix.setup_webui
+        run: pnpm --dir webui install --frozen-lockfile
+
+      - name: Run ${{ matrix.name }} check
+        run: ${{ matrix.command }}
+
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: '12'
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: 'pnpm'
+          cache-dependency-path: 'webui/pnpm-lock.yaml'
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          ignore-nothing-to-cache: true
+          python-version: '3.12'
+
+      - name: Install WebUI dependencies
+        run: pnpm --dir webui install --frozen-lockfile
+
+      - name: Build module package
+        run: uv run build
+
+      - name: Generate SHA-256 checksums
+        working-directory: dist
+        run: |
+          for file in *.zip; do
+            [ -f "$file" ] || { echo "No zip artifacts found in dist/" >&2; exit 1; }
+            sha256sum "$file" > "${file}.sha256"
+          done
+          sha256sum -c *.sha256
+
+      - name: Upload module artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: prop-editor-module
+          path: |
+            dist/*.zip
+            dist/*.zip.sha256
+          if-no-files-found: error
